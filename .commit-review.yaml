@@ -1,0 +1,7 @@
+checks:
+- name: lint
+  cmd: ruff check .
+  layer: l1
+- name: test
+  cmd: pytest -q
+  layer: l1
