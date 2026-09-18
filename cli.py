@@ -2,11 +2,11 @@
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
 
 from app.common.config import get_settings
-from app.service import check_repo, load_reports
+from app.service import load_reports
+from app.watcher.watch import watch_loop
 
 
 def cmd_check(args) -> int:
@@ -40,7 +40,7 @@ def cmd_check(args) -> int:
 
 
 def cmd_watch(args) -> int:
-    """常驻轮询（切片2 的 AC-2 依赖此命令）"""
+    """常驻轮询（AC-2）：复用 watch_loop，Ctrl+C 退出"""
     settings = get_settings()
     repos = [Path(p.strip()) for p in settings.repos.split(",") if p.strip()]
     if args.repo:
@@ -48,14 +48,19 @@ def cmd_watch(args) -> int:
     if not repos:
         print("未配置监视仓库（KB_CR_REPOS 或 --repo）", file=sys.stderr)
         return 1
-    print(f"watch 模式：{len(repos)} 个仓库，每 {settings.poll_interval}s 轮询一次，Ctrl+C 退出")
-    while True:
+
+    def on_reports(reports):
+        for r in reports:
+            print(f"[auto] {r.commit_hash[:10]} [{r.classified}] {r.subject} — "
+                  f"问题 {len(r.findings)} 个")
+
+    print(f"watch 模式：{len(repos)} 个仓库，每 {args.interval}s 轮询一次，Ctrl+C 退出")
+    try:
         for repo in repos:
-            try:
-                check_repo(repo, remote=args.remote)
-            except Exception as exc:  # noqa: BLE001 — 常驻进程单仓失败不退出
-                print(f"[warn] {repo}: {exc}", file=sys.stderr)
-        time.sleep(settings.poll_interval)
+            watch_loop(repo, remote=args.remote, interval=args.interval, on_reports=on_reports)
+    except KeyboardInterrupt:
+        print("\nwatch 已停止")
+    return 0
 
 
 def cmd_report(args) -> int:
@@ -88,6 +93,7 @@ def main() -> int:
     p_watch = sub.add_parser("watch", help="常驻轮询模式")
     p_watch.add_argument("--repo", default=None)
     p_watch.add_argument("--remote", default="origin")
+    p_watch.add_argument("--interval", type=int, default=None, help="轮询间隔秒数，默认 KB_CR_POLL_INTERVAL")
     p_watch.set_defaults(func=cmd_watch)
 
     p_report = sub.add_parser("report", help="查看历史报告")
