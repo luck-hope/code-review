@@ -51,17 +51,44 @@ def run_check(worktree: Path, check: dict, timeout: int = 120) -> CheckResult:
 
 
 def extract_evidence(output: str, tool: str) -> list[Evidence]:
-    """从工具输出提取 file:line 证据。只认"存在的文件"样式，跳过纯摘要行"""
+    """从工具输出提取 file:line 证据。兼容两种格式：
+    ① 旧式单行：path:line:col: message
+    ② ruff 新式：消息行在前，" --> path:line:col" 定位行在后（消息取前一行）
+    """
     evidence: list[Evidence] = []
-    for line in output.splitlines():
-        line = line.strip()
-        m = _EVIDENCE_RE.match(line)
-        if not m:
-            continue
-        file, line_no, message = m.group(1), int(m.group(2)), m.group(3).strip()
+    last_message = ""
+
+    def _emit(file: str, line_no: int, message: str) -> None:
         if not file.endswith((".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".go")):
-            continue
-        evidence.append(Evidence(file=file, line=line_no, tool=tool, message=message or line))
+            return
+        if any(e.file == file and e.line == line_no for e in evidence):
+            return
+        evidence.append(Evidence(file=file, line=line_no, tool=tool,
+                                 message=message or file))
         if len(evidence) >= 20:
-            break
+            return
+
+    for raw in output.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("Found ", "Checking", "help:")):
+            continue
+
+        if "-->" in line:  # ruff 新式定位行
+            loc = line.split("-->", 1)[1].strip()
+            m = re.match(r"^(.*?):(\d+)", loc)
+            if m:
+                _emit(m.group(1), int(m.group(2)), last_message)
+                last_message = ""
+            continue
+
+        m = _EVIDENCE_RE.match(line)  # 旧式单行
+        if m:
+            file, line_no, message = m.group(1), int(m.group(2)), m.group(3).strip()
+            if file.endswith((".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".go")):
+                _emit(file, line_no, message or line)
+                last_message = ""
+            continue
+
+        if line and not line[0].isdigit():  # 非定位行 → 视为消息，供下一条定位行引用
+            last_message = line
     return evidence

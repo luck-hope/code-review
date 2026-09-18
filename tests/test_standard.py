@@ -44,3 +44,49 @@ def test_evidence_extraction():
     assert ev[0].file == "ai_module.py"
     assert ev[0].line == 4
     assert "F841" in ev[0].message
+
+
+def test_evidence_extraction_ruff_new_format():
+    """ruff 新版输出：消息行在前， --> 定位行在后"""
+    from app.evaluators.l1_tools import extract_evidence
+
+    output = (
+        "F841 Local variable `unused_var` is assigned to but never used\n"
+        "  --> ai_module.py:5:8\n"
+        "   |\n"
+        " 5 |     unused_var = 42\n"
+        "   |     ^^^^^^^^^^^\n"
+        "\n"
+        "Found 1 error.\n"
+    )
+    ev = extract_evidence(output, tool="ruff")
+    assert len(ev) == 1
+    assert ev[0].file == "ai_module.py"
+    assert ev[0].line == 5
+    assert "F841" in ev[0].message
+
+
+def test_evidence_extraction_ruff_new_format():
+    """ruff 新版：消息行在前， --> 定位行在后（真实输出格式）"""
+    from app.evaluators.l1_tools import extract_evidence
+
+    output = (
+        "F841 Local variable  is assigned to but never used
+"
+        "  --> ai_module.py:5:8
+"
+        "   |
+ 5 |     unused_var = 42
+"
+        "   |     ^^^^^^^^^^^
+"
+        "
+"
+        "Found 1 error.
+"
+    )
+    ev = extract_evidence(output, tool="ruff")
+    assert len(ev) == 1
+    assert ev[0].file == "ai_module.py"
+    assert ev[0].line == 5
+    assert "F841" in ev[0].message
