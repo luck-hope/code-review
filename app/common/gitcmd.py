@@ -137,3 +137,12 @@ def default_remote_branch(repo: Path, remote: str) -> str:
     out = _run(repo, "symbolic-ref", f"refs/remotes/{remote}/HEAD", check=False)
     out = out.strip()
     return out.split("/", 2)[-1] if out else "main"
+
+def head_sha(repo: Path, branch: str = "HEAD") -> str | None:
+    out = _run(repo, "rev-parse", "--verify", branch, check=False)
+    return out.strip() or None
+
+
+def current_branch(repo: Path) -> str | None:
+    out = _run(repo, "symbolic-ref", "--short", "HEAD", check=False)
+    return out.strip() or None

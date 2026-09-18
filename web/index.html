@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ai-commit-review · AI 提交检查</title>
+<style>
+  :root {
+    --primary: #0f9d76; --primary-light: #e6f7f1;
+    --text: #303133; --text2: #606266; --text3: #909399;
+    --border: #e4e7ed; --bg: #f7f8fa;
+    --ok: #529b2e; --warn: #ad6800; --danger: #c45656;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.7; }
+  header { background: linear-gradient(135deg, #0f9d76, #28c99e); color: #fff;
+           padding: 20px 28px; }
+  header h1 { font-size: 19px; }
+  header p { opacity: .9; font-size: 13px; }
+  .container { max-width: 1100px; margin: 22px auto 80px; padding: 0 18px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 12px;
+          padding: 18px 22px; margin-bottom: 18px; }
+  .card h2 { font-size: 14px; color: var(--text2); margin-bottom: 10px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  input[type=text], select {
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px;
+    font-size: 14px; outline: none; flex: 1; min-width: 140px;
+  }
+  input:focus { border-color: var(--primary); }
+  button { background: var(--primary); color: #fff; border: none; border-radius: 8px;
+           padding: 9px 20px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  button:disabled { opacity: .55; cursor: wait; }
+  button.ghost { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+  .grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  .rep-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px;
+              margin-bottom: 8px; cursor: pointer; font-size: 13px; background: #fff; }
+  .rep-item:hover, .rep-item.active { border-color: var(--primary); background: var(--primary-light); }
+  .rep-item .cls { display: inline-block; font-size: 11px; padding: 0 8px; border-radius: 999px;
+                   margin-right: 6px; }
+  .cls.ai { background: #fff7e6; color: var(--warn); }
+  .cls.human { background: var(--primary-light); color: var(--primary); }
+  .sev { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 4px;
+         margin-right: 6px; color: #fff; }
+  .sev.blocker, .sev.major { background: var(--danger); }
+  .sev.minor { background: var(--warn); }
+  .sev.nit { background: var(--text3); }
+  .finding { border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px;
+             margin-bottom: 14px; }
+  .finding h3 { font-size: 15px; margin-bottom: 8px; }
+  .kv { font-size: 13.5px; margin: 6px 0; }
+  .kv b { color: var(--text2); }
+  .evi { background: #fafbfd; border-left: 3px solid var(--primary); padding: 6px 12px;
+         font-size: 12.5px; margin: 4px 0; font-family: Consolas, monospace; }
+  .checkline { font-size: 13px; display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+  .st { display: inline-block; width: 18px; text-align: center; border-radius: 4px;
+        font-size: 12px; color: #fff; }
+  .st.pass { background: var(--ok); } .st.fail { background: var(--danger); }
+  .st.env_unavailable { background: var(--text3); }
+  .empty { text-align: center; color: var(--text3); padding: 30px 0; font-size: 14px; }
+  .tag { display: inline-block; font-size: 12px; background: var(--primary-light);
+         color: var(--primary); border-radius: 999px; padding: 2px 12px; margin-right: 6px; }
+  .msg { font-size: 13.5px; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔍 ai-commit-review · AI 提交检查</h1>
+  <p>监视仓库新提交 · 三层评估漏斗 · 证据挂靠的结构化评审报告</p>
+</header>
+
+<div class="container">
+  <!-- 触发检查 -->
+  <div class="card">
+    <h2>手动检查</h2>
+    <div class="row">
+      <input type="text" id="repo" placeholder="仓库路径，如 D:\NewWork\ai-kb">
+      <select id="classification" style="flex: 0 0 130px;">
+        <option value="">全部提交</option>
+        <option value="ai">仅 AI 提交</option>
+        <option value="human">仅人工提交</option>
+      </select>
+      <label style="font-size: 13px; color: var(--text2); display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" id="local-only"> 无远程（本地模式）
+      </label>
+      <button id="btn-check" onclick="doCheck()">执行检查</button>
+      <button id="btn-finalize" class="ghost" onclick="doFinalize()">探测并固化标准</button>
+    </div>
+    <div id="check-msg" class="msg"></div>
+  </div>
+
+  <div class="grid">
+    <!-- 报告列表 -->
+    <div class="card" style="align-self: start;">
+      <h2>评审报告</h2>
+      <div id="report-list"><div class="empty">暂无报告</div></div>
+    </div>
+
+    <!-- 报告详情 -->
+    <div class="card">
+      <h2>报告详情</h2>
+      <div id="detail"><div class="empty">选择左侧报告查看详情</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
+const baseName = p => (p || '').split(/[\\/]/).pop();
+
+async function loadReports() {
+  const r = await fetch('/api/reports');
+  const list = await r.json();
+  const box = $('report-list');
+  if (!list.length) { box.innerHTML = '<div class="empty">暂无报告——先执行一次检查</div>'; return; }
+  box.innerHTML = list.map(x => `
+    <div class="rep-item" onclick="showDetail('${x.commit_hash}')">
+      <span class="cls ${x.classified}">${x.classified}</span>
+      ${esc(x.subject)}
+      <div style="color:var(--text3); font-size:12px;">
+        ${x.commit_hash.slice(0,10)} · ${baseName(x.repo_path)} · ${x.findings.length} 个问题
+      </div>
+    </div>`).join('');
+}
+
+async function showDetail(hash) {
+  document.querySelectorAll('.rep-item').forEach(el => el.classList.remove('active'));
+  const r = await (await fetch('/api/reports/' + hash)).json();
+
+  const checksHtml = r.checks.map(c => `
+    <div class="checkline">
+      <span class="st ${c.status}">${c.status === 'pass' ? '✓' : c.status === 'fail' ? '✗' : '⚠'}</span>
+      <b>[${c.layer}]</b> ${esc(c.name)} <span style="color:var(--text3)">${c.duration_ms}ms</span>
+      <code style="color:var(--text3); font-size:12px;">${esc(c.cmd)}</code>
+    </div>
+    ${c.evidence.map(e => `<div class="evi">${esc(e.file)}:${e.line ?? '-'} — ${esc(e.message)}</div>`).join('')}`
+  ).join('');
+
+  const findingsHtml = r.findings.length ? r.findings.map(f => `
+    <div class="finding">
+      <h3><span class="sev ${f.severity}">${f.severity}</span>${esc(f.title)}</h3>
+      <div class="kv"><b>原因：</b>${esc(f.cause)}</div>
+      <div class="kv"><b>修复：</b>${esc(f.fix)}</div>
+      ${f.replaced ? `<div class="kv"><b>替代：</b>${esc(f.replaced)}</div>` : ''}
+      ${f.alternatives.map(a => `
+        <div class="kv"><b>推荐方案：</b>${esc(a.name)} — ${esc(a.advantage)}
+          <span style="color:var(--primary)">【${esc(a.fit_reason)}】</span></div>`).join('')}
+      <div class="kv"><b>证据：</b></div>
+      ${f.evidence.map(e => `<div class="evi">${esc(e.file)}:${e.line ?? '-'} — ${esc(e.message)}（${esc(e.tool)}）</div>`).join('')}
+      <div class="kv"><b>验证：</b>${esc(f.verification)}</div>
+      <div class="kv"><b>波及：</b>${esc(f.blast_radius)}</div>
+    </div>`).join('') : '<div class="empty">本提交无发现问题</div>';
+
+  $('detail').innerHTML = `
+    <div style="margin-bottom: 12px;">
+      <span class="tag">${esc(r.standard_source)}</span>
+      <span class="tag">${r.degraded ? '⚠ 存在降级' : '完整评审'}</span>
+      <span class="tag">${esc(r.commit_hash.slice(0,10))}</span>
+    </div>
+    <div style="font-weight:600; margin-bottom:8px;">${esc(r.subject)}</div>
+    <h2>检查（${r.checks.length}）</h2>
+    ${checksHtml}
+    <h2 style="margin-top:14px;">问题（${r.findings.length}）</h2>
+    ${findingsHtml}`;
+  $('detail').closest('.rep-item')?.classList.add('active');
+}
+
+async function doCheck() {
+  const btn = $('btn-check'); btn.disabled = true; btn.textContent = '检查中…';
+  $('check-msg').innerHTML = '';
+  try {
+    const r = await fetch('/api/check', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        repo: $('repo').value.trim(),
+        classification: $('classification').value || null,
+        local_only: $('local-only').checked,
+      })
+    });
+    const j = await r.json();
+    if (r.status !== 200) throw new Error(j.detail || '失败');
+    $('check-msg').innerHTML = j.count
+      ? `✓ 本轮评审 ${j.count} 个新提交`
+      : '本轮无新提交（首次使用会先建立基线）';
+    loadReports();
+  } catch (e) { $('check-msg').innerHTML = `<span style="color:var(--danger)">✗ ${esc(e.message)}</span>`; }
+  btn.disabled = false; btn.textContent = '执行检查';
+}
+
+async function doFinalize() {
+  const btn = $('btn-finalize'); btn.disabled = true;
+  try {
+    const r = await fetch('/api/standard/finalize', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({repo: $('repo').value.trim()})
+    });
+    const j = await r.json();
+    $('check-msg').innerHTML = j.message
+      ? `${esc(j.message)}${j.checks ? '：' + j.checks.map(c => c.name).join('、') : ''}`
+      : esc(JSON.stringify(j));
+  } catch (e) { $('check-msg').innerHTML = `<span style="color:var(--danger)">✗ ${esc(e.message)}</span>`; }
+  btn.disabled = false;
+}
+
+loadReports();
+</script>
+</body>
+</html>

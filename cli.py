@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from app.common.config import get_settings
-from app.service import load_reports
+from app.service import check_repo, load_reports
 from app.watcher.watch import watch_loop
 
 
@@ -16,6 +16,7 @@ def cmd_check(args) -> int:
         remote=args.remote,
         branch=args.branch or None,
         filters={"classification": args.classification} if args.classification else None,
+        local_only=args.local_only,
     )
     if not reports:
         print("没有发现待评审的新提交")
@@ -88,6 +89,8 @@ def main() -> int:
     p_check.add_argument("--branch", default=None)
     p_check.add_argument("--classification", choices=["ai", "human"], default=None,
                          help="只检查该类提交（过滤器）")
+    p_check.add_argument("--local-only", action="store_true",
+                         help="无远程仓库时使用本地 HEAD 对比")
     p_check.set_defaults(func=cmd_check)
 
     p_watch = sub.add_parser("watch", help="常驻轮询模式")

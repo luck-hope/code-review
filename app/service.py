@@ -58,9 +58,11 @@ def check_repo(
     remote: str = "origin",
     branch: str | None = None,
     filters: dict | None = None,
+    local_only: bool = False,
 ) -> list[CommitReview]:
     """入口：发现新提交 → 逐个评审 → 标记已评审 → 报告落盘"""
-    commits = discovery.discover_new_commits(repo, remote, branch, filters)
+    commits = discovery.discover_new_commits(repo, remote, branch, filters,
+                                             local_only=local_only)
     state = discovery._state_db(Path(get_settings().data_dir))
     reports: list[CommitReview] = []
     for commit in commits:

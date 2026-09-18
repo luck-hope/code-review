@@ -61,17 +61,25 @@ def discover_new_commits(
     remote: str = "origin",
     branch: str | None = None,
     filters: dict | None = None,
+    local_only: bool = False,
 ) -> list[dict]:
-    """发现远程分支上的新提交（未被评审过的），按 AI/用户分类。
+    """发现新提交（未被评审过的），按 AI/用户分类。
 
+    remote 模式：fetch 远程后按 FETCH_HEAD 对比；
+    local_only 模式（仓库无 remote）：直接对比本地 HEAD。
     filters: {"authors": [...], "classification": "ai"|"human"|None}
     """
     settings = get_settings()
-    gitcmd.fetch(repo, remote)
-    branch = branch or gitcmd.default_remote_branch(repo, remote)
-    remote_sha = gitcmd.fetch_head_sha(repo, remote, branch)
-    if not remote_sha:
-        return []  # fetch 后无该分支头（如分支已删）
+    remote_sha = None
+    if not local_only:
+        try:
+            gitcmd.fetch(repo, remote)
+            remote_sha = gitcmd.fetch_head_sha(repo, remote, branch or "main")
+        except gitcmd.GitError:
+            remote_sha = None  # 无 remote / fetch 失败 → 降级为本地模式
+    branch = branch or gitcmd.current_branch(repo) or "main"
+    if remote_sha is None:
+        remote_sha = gitcmd.head_sha(repo, branch)
 
     state = _state_db(Path(settings.data_dir))
     baseline = get_baseline(state, repo, branch)
