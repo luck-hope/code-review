@@ -38,6 +38,9 @@ def test_end_to_end_full_report(env):
     lint = next(c for c in r.checks if c.name == "lint")
     assert lint.status == "fail"
     assert any("ai_module" in e.file for e in lint.evidence)
+    # 案发现场：证据必须携带源码上下文（worktree 删除前捕获）
+    ctx = next(e for e in lint.evidence if "ai_module" in e.file).code_context
+    assert ctx and "案发现场" in ctx and "unused_var" in ctx
 
     # L3 mock 产出的 Finding 必须字段齐全（六字段+证据+严重度+验证+波及）
     assert r.findings, "L1 失败必须产生 Finding"

@@ -27,19 +27,27 @@ def run_check(worktree: Path, check: dict, timeout: int = 120) -> CheckResult:
             check=False,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        return CheckResult(
+        from app.evaluators.tool_semantics import get_semantic
+
+        failed = CheckResult(
             name=name, cmd=cmd, layer=check.get("layer", "l1"),
             status="env_unavailable", raw_tail=f"环境不可用：{exc}",
         )
+        failed.semantic = get_semantic(failed)
+        return failed
     duration = int((time.time() - started) * 1000)
     output = (result.stdout or "") + (result.stderr or "")
     status = "pass" if result.returncode == 0 else "fail"
-    return CheckResult(
+    result_obj = CheckResult(
         name=name, cmd=cmd, layer=check.get("layer", "l1"),
         status=status, exit_code=result.returncode, duration_ms=duration,
         evidence=extract_evidence(output, tool=name),
         raw_tail=output[-1500:],
     )
+    from app.evaluators.tool_semantics import get_semantic
+
+    result_obj.semantic = get_semantic(result_obj)  # 根节点：判定原理随报告存档
+    return result_obj
 
 
 def extract_evidence(output: str, tool: str) -> list[Evidence]:

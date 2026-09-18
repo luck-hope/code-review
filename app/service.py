@@ -32,6 +32,9 @@ def check_commit(repo: Path, commit: dict) -> CommitReview:
         reviewer = get_reviewer()
         findings = reviewer.review(commit, diff, checks)
 
+        # 案发现场捕获：worktree 删除前，把证据指向的源码上下文读进报告（用户可展开直视）
+        _attach_code_contexts(worktree, checks, findings)
+
         return CommitReview(
             commit_hash=commit["hash"],
             author_name=commit["author_name"],
@@ -51,6 +54,37 @@ def check_commit(repo: Path, commit: dict) -> CommitReview:
             gitcmd.worktree_remove(repo, worktree)
         except Exception as exc:  # noqa: BLE001 — 清理失败不阻塞报告，但留痕
             print(f"[warn] worktree 清理失败：{exc}", file=sys.stderr)
+
+
+def _read_code_context(worktree: Path, rel_file: str, line: int | None,
+                       before: int = 4, after: int = 8) -> str | None:
+    """读目标行前后源码，带行号标注；目标行以 >>> 标记"""
+    target = worktree / rel_file
+    if not target.exists():
+        return None
+    try:
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    if not lines:
+        return None
+    center = min(max(line or 1, 1), len(lines))
+    lo, hi = max(1, center - before), min(len(lines), center + after)
+    out = [f"{i:>4} | {lines[i-1]}{'   ← ← ← 案发现场' if i == center else ''}"
+           for i in range(lo, hi + 1)]
+    return f"{rel_file} 第 {center} 行附近：\n" + "\n".join(out)
+
+
+def _attach_code_contexts(worktree: Path, checks, findings) -> None:
+    """把 worktree 里的源码上下文挂到所有证据上（文件存在才挂）"""
+    for check in checks:
+        for ev in check.evidence:
+            if ev.line:
+                ev.code_context = _read_code_context(worktree, ev.file, ev.line)
+    for finding in findings:
+        for ev in finding.evidence:
+            if ev.line and not ev.code_context:
+                ev.code_context = _read_code_context(worktree, ev.file, ev.line)
 
 
 def check_repo(

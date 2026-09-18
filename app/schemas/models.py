@@ -14,6 +14,7 @@ class Evidence(BaseModel):
     line: int | None = None
     tool: str
     message: str
+    code_context: str | None = None  # 案发现场：目标行前后源码（评审时捕获）
 
 
 class Alternative(BaseModel):
@@ -45,6 +46,7 @@ class CheckResult(BaseModel):
     status: Literal["pass", "fail", "env_unavailable"]
     exit_code: int | None = None
     duration_ms: int = 0
+    semantic: str = ""  # "为什么退出码 0 就算正常"——检查的判定原理
     evidence: list[Evidence] = Field(default_factory=list)
     raw_tail: str = ""  # 原始输出尾部，供报告引用
 

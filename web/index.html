@@ -58,6 +58,18 @@
         font-size: 12px; color: #fff; }
   .st.pass { background: var(--ok); } .st.fail { background: var(--danger); }
   .st.env_unavailable { background: var(--text3); }
+  details.root { margin: 4px 0 4px 26px; font-size: 12.5px; }
+  details.root summary { color: var(--primary); cursor: pointer; user-select: none; }
+  details.root .root-body { background: var(--primary-light); border-radius: 8px;
+                            padding: 8px 14px; margin-top: 6px; white-space: pre-wrap; }
+  details.scene { margin: 6px 0; }
+  details.scene summary { color: var(--primary); cursor: pointer; font-size: 12.5px;
+                          user-select: none; }
+  .code-context {
+    background: #1e1e2e; color: #e8e8f0; border-radius: 8px; padding: 10px 14px;
+    font-family: Consolas, monospace; font-size: 12.5px; white-space: pre;
+    overflow-x: auto; margin-top: 6px;
+  }
   .empty { text-align: center; color: var(--text3); padding: 30px 0; font-size: 14px; }
   .tag { display: inline-block; font-size: 12px; background: var(--primary-light);
          color: var(--primary); border-radius: 999px; padding: 2px 12px; margin-right: 6px; }
@@ -110,6 +122,14 @@
 const $ = id => document.getElementById(id);
 const esc = s => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
 const baseName = p => (p || '').split(/[\\/]/).pop();
+function sceneBlock(e, label) {
+  const head = `${esc(e.file)}:${e.line ?? '-'} — ${esc(e.message)}`;
+  const scene = e.code_context ? `
+    <details class="scene"><summary>📎 查看案发现场（源码上下文）</summary>
+      <div class="code-context">${esc(e.code_context)}</div>
+    </details>` : '';
+  return `<div class="evi">${label ? `<b>${label}</b> · ` : ''}${head}${scene}</div>`;
+}
 
 async function loadReports() {
   const r = await fetch('/api/reports');
@@ -136,7 +156,9 @@ async function showDetail(hash) {
       <b>[${c.layer}]</b> ${esc(c.name)} <span style="color:var(--text3)">${c.duration_ms}ms</span>
       <code style="color:var(--text3); font-size:12px;">${esc(c.cmd)}</code>
     </div>
-    ${c.evidence.map(e => `<div class="evi">${esc(e.file)}:${e.line ?? '-'} — ${esc(e.message)}</div>`).join('')}`
+    ${c.semantic ? `<details class="root"><summary>为什么退出码 0 就算正常？</summary>
+      <div class="root-body">${esc(c.semantic)}</div></details>` : ''}
+    ${c.evidence.map(e => sceneBlock(e)).join('')}`
   ).join('');
 
   const findingsHtml = r.findings.length ? r.findings.map(f => `
@@ -149,7 +171,7 @@ async function showDetail(hash) {
         <div class="kv"><b>推荐方案：</b>${esc(a.name)} — ${esc(a.advantage)}
           <span style="color:var(--primary)">【${esc(a.fit_reason)}】</span></div>`).join('')}
       <div class="kv"><b>证据：</b></div>
-      ${f.evidence.map(e => `<div class="evi">${esc(e.file)}:${e.line ?? '-'} — ${esc(e.message)}（${esc(e.tool)}）</div>`).join('')}
+      ${f.evidence.map(e => sceneBlock(e, f'evidence — ${esc(e.tool)}')).join('')}
       <div class="kv"><b>验证：</b>${esc(f.verification)}</div>
       <div class="kv"><b>波及：</b>${esc(f.blast_radius)}</div>
     </div>`).join('') : '<div class="empty">本提交无发现问题</div>';
