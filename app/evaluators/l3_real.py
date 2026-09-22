@@ -136,8 +136,7 @@ class OnlineReviewer:
         text = text.strip()
         if text.startswith("```"):
             text = text.split("```")[1] if "```" in text[3:] else text[3:]
-            if text.startswith("json"):
-                text = text[4:]
+            text = text.removeprefix("json")
         start, end = text.find("["), text.rfind("]")
         if start == -1 or end == -1 or end <= start:
             raise ValueError("输出中未找到 JSON 数组")
