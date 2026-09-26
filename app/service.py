@@ -1,4 +1,5 @@
 """编排：一次完整检查 = 发现 → worktree 隔离 → 标准声明 → L1/L2 → L3 → 报告落盘"""
+import hashlib
 import json
 import sys
 import tempfile
@@ -87,14 +88,55 @@ def _attach_code_contexts(worktree: Path, checks, findings) -> None:
                 ev.code_context = _read_code_context(worktree, ev.file, ev.line)
 
 
+def prepare_repo(source: str) -> Path:
+    """远程化适配件：repo 参数统一入口。
+
+    - 本地仓库路径（存在且是 git 仓库）→ 原样使用
+    - 其余按 Git URL 处理（GitHub / 本地裸仓库路径——同一套协议）：
+      clone 或增量 fetch 到 data_dir/remote-cache/<hash> 的确定性缓存目录。
+
+    缓存路径必须确定：state.db 以 repo 路径为 key 存 baseline/已评审去重，
+    路径漂移会导致"首次发现"语义失效（每次都重建基线、永不评审）。
+    """
+    candidate = Path(source)
+    try:
+        if candidate.exists() and gitcmd.is_repo(candidate):
+            return candidate
+    except OSError:
+        pass
+    url_hash = hashlib.sha1(source.encode("utf-8")).hexdigest()[:10]
+    cache = Path(get_settings().data_dir) / "remote-cache" / url_hash
+    if (cache / ".git").exists():
+        gitcmd.fetch(cache, "origin")  # 增量更新
+    else:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        gitcmd.clone(source, cache)
+    return cache
+
+
 def check_repo(
+    repo: str,
+    remote: str = "origin",
+    branch: str | None = None,
+    filters: dict | None = None,
+    local_only: bool = False,
+) -> list[CommitReview]:
+    """入口：发现新提交 → 逐个评审 → 标记已评审 → 报告落盘。
+
+    repo 支持本地仓库路径或任意 Git URL（本地裸仓库路径亦可——
+    即远程部署形态的本地模拟：同一套 clone/fetch 协议）。
+    """
+    repo_path = prepare_repo(str(repo))
+    return _check_repo_impl(repo_path, remote, branch, filters, local_only)
+
+
+def _check_repo_impl(
     repo: Path,
     remote: str = "origin",
     branch: str | None = None,
     filters: dict | None = None,
     local_only: bool = False,
 ) -> list[CommitReview]:
-    """入口：发现新提交 → 逐个评审 → 标记已评审 → 报告落盘"""
     commits = discovery.discover_new_commits(repo, remote, branch, filters,
                                              local_only=local_only)
     state = discovery._state_db(Path(get_settings().data_dir))

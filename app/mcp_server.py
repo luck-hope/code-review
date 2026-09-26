@@ -31,6 +31,7 @@ def run_commit_review(repo: str, remote: str = "origin",
                       branch: str = "", local_only: bool = False) -> str:
     """对指定 git 仓库执行一轮提交检查：发现新提交 → 三层评估 → 生成结构化评审报告。
 
+    repo 支持本地仓库路径或任意 Git URL（GitHub / 本地裸仓库路径均可）。
     首次调用会建立基线（不评审历史提交），此后发现的新提交自动评审。
     仓库没有配置远程时传 local_only=true。
     """

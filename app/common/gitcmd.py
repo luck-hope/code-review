@@ -146,3 +146,19 @@ def head_sha(repo: Path, branch: str = "HEAD") -> str | None:
 def current_branch(repo: Path) -> str | None:
     out = _run(repo, "symbolic-ref", "--short", "HEAD", check=False)
     return out.strip() or None
+
+
+def clone(source: str, dest: Path) -> str:
+    """克隆任意 Git 源到 dest（GitHub URL / 本地路径 / bare 仓库路径——同一套协议）"""
+    result = subprocess.run(
+        ["git", "clone", source, str(dest)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=600,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise GitError(f"git clone {source} 失败: {result.stderr.strip()}")
+    return result.stdout
