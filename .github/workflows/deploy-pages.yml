@@ -1,0 +1,56 @@
+name: Deploy UI demo to GitHub Pages
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "web/**"
+      - ".github/workflows/deploy-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble static demo
+        run: |
+          mkdir -p _site
+          cp web/index.html _site/index.html
+          cp web/demo/demo-data.js _site/demo-data.js
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("_site/index.html")
+          s = p.read_text(encoding="utf-8")
+          # 静态站点没有后端：在主脚本执行前注入样例数据回退
+          s = s.replace("</head>", '  <script src="./demo-data.js"></script>\n</head>')
+          p.write_text(s, encoding="utf-8")
+          PY
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
